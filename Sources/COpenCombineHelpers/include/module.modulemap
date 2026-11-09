@@ -1,3 +1,4 @@
 module COpenCombineHelpers {
   header "COpenCombineHelpers.h"
+  link "CombineHelpers"
 }
