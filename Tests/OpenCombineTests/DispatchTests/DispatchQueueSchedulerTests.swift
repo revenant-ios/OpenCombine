@@ -80,6 +80,19 @@ final class DispatchQueueSchedulerTests: XCTestCase {
                        DispatchTime(uptimeNanoseconds: 1))
     }
 
+    func testSchedulerTimeTypeOverSeconds() {
+        let time = Scheduler.SchedulerTimeType(.init(uptimeNanoseconds: 1_000_000_000))
+        let later = Scheduler.SchedulerTimeType(.init(uptimeNanoseconds: 6_000_000_000))
+
+        XCTAssertEqual(time.distance(to: later), .seconds(5))
+        XCTAssertEqual(later.distance(to: time), .seconds(-5))
+        XCTAssertEqual(time.advanced(by: .seconds(5)), later)
+        XCTAssertEqual(later.advanced(by: .seconds(-5)), time)
+        XCTAssertEqual(time.advanced(by: .init(.never)).dispatchTime, .distantFuture)
+        XCTAssertEqual(DispatchTime.now() + Stride.seconds(100_000).timeInterval
+                        > DispatchTime.now() + .seconds(99_999), true)
+    }
+
     func testSchedulerTimeTypeEquatable() {
         let time1 = Scheduler.SchedulerTimeType(.init(uptimeNanoseconds: 10000))
         let time2 = Scheduler.SchedulerTimeType(.init(uptimeNanoseconds: 10000))

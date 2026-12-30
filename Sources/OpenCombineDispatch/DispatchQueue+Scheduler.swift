@@ -18,13 +18,13 @@ extension DispatchQueue: Combine.Scheduler {
         }
 
         public func distance(to other: SchedulerTimeType) -> Stride {
-            return Stride(dispatchTime.polyfillDistance(to: other.dispatchTime))
+            return Stride(from: dispatchTime, to: other.dispatchTime)
         }
 
         public func advanced(by stride: Stride) -> SchedulerTimeType {
-            return stride.magnitude == .max
+            return stride.isInfinite
                 ? .init(.distantFuture)
-                : .init(dispatchTime + stride.timeInterval)
+                : .init(dispatchTime + stride.wholeSeconds + stride.remainder)
         }
 
         public func hash(into hasher: inout Hasher) {
@@ -58,15 +58,48 @@ extension DispatchQueue: Combine.Scheduler {
 
             public var magnitude: Int {
                 get {
-                    return Int(_nanoseconds)
+                    return Int(clamping: _nanoseconds)
                 }
                 set {
-                    _nanoseconds = Int64(newValue)
+                    self = .nanoseconds(newValue)
                 }
             }
 
+            /// The count of nanoseconds, or, where `Int` cannot hold it, the count of
+            /// the finest unit it can hold.
             public var timeInterval: DispatchTimeInterval {
-                return .nanoseconds(magnitude)
+                if let nanoseconds = Int(exactly: _nanoseconds) {
+                    return .nanoseconds(nanoseconds)
+                }
+                if isInfinite {
+                    return .never
+                }
+                if let microseconds = Int(exactly: _nanoseconds / 1_000) {
+                    return .microseconds(microseconds)
+                }
+                if let milliseconds = Int(exactly: _nanoseconds / 1_000_000) {
+                    return .milliseconds(milliseconds)
+                }
+                return .seconds(Int(clamping: _nanoseconds / 1_000_000_000))
+            }
+
+            fileprivate var isInfinite: Bool {
+                return _nanoseconds == .max
+            }
+
+            fileprivate var wholeSeconds: DispatchTimeInterval {
+                return .seconds(Int(clamping: _nanoseconds / 1_000_000_000))
+            }
+
+            fileprivate var remainder: DispatchTimeInterval {
+                return .nanoseconds(Int(_nanoseconds % 1_000_000_000))
+            }
+
+            fileprivate init(from start: DispatchTime, to end: DispatchTime) {
+                let start = start.uptimeNanoseconds
+                let end = end.uptimeNanoseconds
+                let distance = Int64(exactly: end >= start ? end - start : start - end)
+                _nanoseconds = distance.map { end >= start ? $0 : -$0 } ?? .max
             }
 
             private init(magnitude: Int64) {
@@ -91,13 +124,13 @@ extension DispatchQueue: Combine.Scheduler {
 // Thanks to Jeremy David Giesbrecht for suggesting this workaround.
 #if canImport(Darwin)
                 case .never:
-                    self = .nanoseconds(.max)
+                    self.init(magnitude: .max)
                 @unknown default:
                     self.init(__guessFromUnknown: timeInterval)
 #else
                 default:
                     if case .never = timeInterval {
-                        self = .nanoseconds(.max)
+                        self.init(magnitude: .max)
                     } else {
                         self.init(__guessFromUnknown: timeInterval)
                     }
@@ -179,7 +212,7 @@ extension DispatchQueue: Combine.Scheduler {
             }
 
             public static func nanoseconds(_ value: Int) -> Stride {
-                return Stride(magnitude: Int64(value))
+                return Stride(magnitude: value == .max ? .max : Int64(value))
             }
         }
     }
@@ -261,27 +294,4 @@ private func clampedIntProduct(_ lhs: Int64, _ rhs: Int64) -> Int64 {
         return lhs > 0 ? .max : .min
     }
     return result
-}
-
-extension DispatchTime {
-
-    fileprivate func polyfillDistance(to other: DispatchTime) -> DispatchTimeInterval {
-        let start = rawValue
-        let end = other.rawValue
-        if end >= start {
-            let result = end &- start
-            if result > UInt64(Int.max) {
-                return .never
-            } else {
-                return .nanoseconds(Int(result))
-            }
-        } else {
-            let result = start &- end
-            if result > UInt64(Int.max) {
-                return .never
-            } else {
-                return .nanoseconds(-Int(result))
-            }
-        }
-    }
 }
