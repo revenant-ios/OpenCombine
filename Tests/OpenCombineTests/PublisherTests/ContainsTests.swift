@@ -368,4 +368,10 @@ final class ContainsTests: XCTestCase {
                            playgroundDescription: "TryContainsWhere",
                            { $0.tryContains(where: shouldNotBeCalled()) })
     }
+
+    func testContainsEquatable() {
+        XCTAssertEqual(Just(1).contains(1), Just(1).contains(1))
+        XCTAssertNotEqual(Just(1).contains(1), Just(1).contains(2))
+        XCTAssertNotEqual(Just(1).contains(1), Just(2).contains(1))
+    }
 }

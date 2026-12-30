@@ -148,6 +148,12 @@ final class DispatchQueueSchedulerTests: XCTestCase {
               .nanoseconds(2),
               .nanoseconds(.max)):
             break // pass
+        case (.nanoseconds(2_000_000_000),
+              .nanoseconds(2_000_000),
+              .nanoseconds(2_000),
+              .nanoseconds(2),
+              .never) where Int.bitWidth == 32:
+            break // Int.max means no limit, and 32-bit nanoseconds cannot say it
         case let intervals:
             XCTFail("Unexpected DispatchTimeInterval: \(intervals)")
         }

@@ -67,7 +67,7 @@ extension Empty {
 
     public static func == (lhs: Empty<Output, Failure>, rhs: Empty<Output, Failure>) -> Bool
     {
-        return true
+        return lhs.completeImmediately == rhs.completeImmediately
     }
 }
 
@@ -121,7 +121,7 @@ extension Publishers.Contains {
     public static func == (lhs: Publishers.Contains<Upstream>, rhs: Publishers.Contains<Upstream>) -> Bool
         where Upstream: Equatable
     {
-        return lhs.upstream == rhs.upstream
+        return lhs.upstream == rhs.upstream && lhs.output == rhs.output
     }
 }
 
