@@ -48,7 +48,6 @@ extension URLSession.DataTaskPublisher {
         private let session: URLSession
         private var downstream: Downstream?
         private var task: URLSessionDataTask?
-        private var isStarted = false
 
         init(request: URLRequest, session: URLSession, downstream: Downstream) {
             self.urlRequest = request
@@ -62,15 +61,19 @@ extension URLSession.DataTaskPublisher {
 
         func request(_ demand: Subscribers.Demand) {
             lock.lock()
-            guard !isStarted, demand > .none, downstream != nil else {
+            guard demand > .none, downstream != nil else {
                 lock.unlock()
                 return
             }
-            isStarted = true
-            let task = session.dataTask(with: urlRequest) { [self] data, response, error in
-                deliver(data: data, response: response, error: error)
+            let task: URLSessionDataTask
+            if let started = self.task {
+                task = started
+            } else {
+                task = session.dataTask(with: urlRequest) { [self] data, response, error in
+                    deliver(data: data, response: response, error: error)
+                }
+                self.task = task
             }
-            self.task = task
             lock.unlock()
             task.resume()
         }
@@ -102,7 +105,7 @@ extension URLSession.DataTaskPublisher {
                 _ = downstream.receive((data: data ?? Data(), response: response))
                 downstream.receive(completion: .finished)
             } else {
-                downstream.receive(completion: .failure(URLError(.badServerResponse)))
+                downstream.receive(completion: .failure(URLError(.unknown)))
             }
         }
     }
