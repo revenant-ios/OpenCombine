@@ -29,7 +29,7 @@ extension URLSession {
         public func receive<S: Subscriber>(subscriber: S)
             where S.Input == Output, S.Failure == Failure
         {
-            let subscription = Inner(request: request, session: session, downstream: subscriber)
+            let subscription = Inner(request: request, session: session, parent: self, downstream: subscriber)
             subscriber.receive(subscription: subscription)
         }
     }
@@ -38,20 +38,34 @@ extension URLSession {
 @available(iOS 7.0, *)
 extension URLSession.DataTaskPublisher {
 
-    fileprivate final class Inner<Downstream: Subscriber>: Subscription, CustomStringConvertible
+    fileprivate final class Inner<Downstream: Subscriber>: Subscription, CustomStringConvertible, CustomReflectable
         where Downstream.Input == Output, Downstream.Failure == Failure
     {
         var description: String { return "DataTaskPublisher" }
 
+        var customMirror: Mirror {
+            lock.lock()
+            defer { lock.unlock() }
+            return Mirror(self, children: [
+                ("task", task as Any),
+                ("downstream", downstream as Any),
+                ("parent", parent as Any),
+                ("demand", demand),
+            ])
+        }
+
         private let lock = UnfairLock.allocate()
         private let urlRequest: URLRequest
         private let session: URLSession
+        private var parent: URLSession.DataTaskPublisher?
         private var downstream: Downstream?
         private var task: URLSessionDataTask?
+        private var demand = Subscribers.Demand.none
 
-        init(request: URLRequest, session: URLSession, downstream: Downstream) {
+        init(request: URLRequest, session: URLSession, parent: URLSession.DataTaskPublisher, downstream: Downstream) {
             self.urlRequest = request
             self.session = session
+            self.parent = parent
             self.downstream = downstream
         }
 
@@ -65,6 +79,7 @@ extension URLSession.DataTaskPublisher {
                 lock.unlock()
                 return
             }
+            self.demand += demand
             let task: URLSessionDataTask
             if let started = self.task {
                 task = started
@@ -80,11 +95,17 @@ extension URLSession.DataTaskPublisher {
 
         func cancel() {
             lock.lock()
-            downstream = nil
             let task = self.task
-            self.task = nil
+            finish()
             lock.unlock()
             task?.cancel()
+        }
+
+        private func finish() {
+            downstream = nil
+            parent = nil
+            task = nil
+            demand = .none
         }
 
         private func deliver(data: Data?, response: URLResponse?, error: Error?) {
@@ -93,8 +114,7 @@ extension URLSession.DataTaskPublisher {
                 lock.unlock()
                 return
             }
-            self.downstream = nil
-            self.task = nil
+            finish()
             lock.unlock()
 
             if let error = error {
