@@ -38,10 +38,13 @@ extension URLSession {
 @available(iOS 7.0, *)
 extension URLSession.DataTaskPublisher {
 
-    fileprivate final class Inner<Downstream: Subscriber>: Subscription, CustomStringConvertible, CustomReflectable
+    fileprivate final class Inner<Downstream: Subscriber>: Subscription, CustomStringConvertible, CustomReflectable,
+                                                           CustomPlaygroundDisplayConvertible
         where Downstream.Input == Output, Downstream.Failure == Failure
     {
         var description: String { return "DataTaskPublisher" }
+
+        var playgroundDescription: Any { return "DataTaskPublisher" }
 
         var customMirror: Mirror {
             lock.lock()
