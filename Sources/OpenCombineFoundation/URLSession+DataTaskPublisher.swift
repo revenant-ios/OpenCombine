@@ -38,9 +38,11 @@ extension URLSession {
 @available(iOS 7.0, *)
 extension URLSession.DataTaskPublisher {
 
-    fileprivate final class Inner<Downstream: Subscriber>: Subscription
+    fileprivate final class Inner<Downstream: Subscriber>: Subscription, CustomStringConvertible
         where Downstream.Input == Output, Downstream.Failure == Failure
     {
+        var description: String { return "DataTaskPublisher" }
+
         private let lock = UnfairLock.allocate()
         private let urlRequest: URLRequest
         private let session: URLSession
@@ -93,7 +95,9 @@ extension URLSession.DataTaskPublisher {
             lock.unlock()
 
             if let error = error {
-                downstream.receive(completion: .failure(URLError(_nsError: error as NSError)))
+                let nsError = error as NSError
+                let urlError = nsError.domain == NSURLErrorDomain ? URLError(_nsError: nsError) : URLError(.unknown)
+                downstream.receive(completion: .failure(urlError))
             } else if let response = response {
                 _ = downstream.receive((data: data ?? Data(), response: response))
                 downstream.receive(completion: .finished)
